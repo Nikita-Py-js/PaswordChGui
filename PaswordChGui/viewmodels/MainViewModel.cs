@@ -1,12 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using PaswordChGui.Infrastructure;
+using PaswordChGui.Models;
 using PaswordChGui.Services;
 
 namespace PaswordChGui.ViewModels
@@ -18,10 +22,13 @@ namespace PaswordChGui.ViewModels
         public MainViewModel()
         {
             PingCommand = new AsyncRelayCommand(DoPingAsync, () => !IsBusy);
-            ChangeCommand = new AsyncRelayCommand(DoChangeAsync, () => !IsBusy);
+            ChangeOwnCommand = new AsyncRelayCommand(DoChangeOwnAsync, () => !IsBusy);
             RefreshCommand = new AsyncRelayCommand(DoRefreshAsync, () => !IsBusy);
-            RunAllCommand = new AsyncRelayCommand(DoRunAllAsync, () => !IsBusy);
+            RunSelectedCommand = new AsyncRelayCommand(DoRunSelectedAsync, () => !IsBusy);
+            SelectAllCommand = new RelayCommand(_ => SelectAll(true));
+            DeselectAllCommand = new RelayCommand(_ => SelectAll(false));
 
+            Users = new ObservableCollection<UserItem>();
             RunResults = new ObservableCollection<ChangeResult>();
 
             CurrentUser = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
@@ -32,10 +39,14 @@ namespace PaswordChGui.ViewModels
 
         // ==================== Свойства ====================
 
-        public string CurrentUser { get; private set; }
+        private string _currentUser;
+        public string CurrentUser { get => _currentUser; set => SetProperty(ref _currentUser, value); }
 
         private string _roleText = "Определяется...";
         public string RoleText { get => _roleText; set => SetProperty(ref _roleText, value); }
+
+        private bool _isManager;
+        public bool IsManager { get => _isManager; set => SetProperty(ref _isManager, value); }
 
         private string _pingStatus = "Не проверено";
         public string PingStatus { get => _pingStatus; set => SetProperty(ref _pingStatus, value); }
@@ -46,36 +57,11 @@ namespace PaswordChGui.ViewModels
         private string _intervalDaysText = "—";
         public string IntervalDaysText { get => _intervalDaysText; set => SetProperty(ref _intervalDaysText, value); }
 
-        private string _targetUser = "";
-        public string TargetUser { get => _targetUser; set => SetProperty(ref _targetUser, value); }
-
-        private bool _hasResult;
-        public bool HasResult { get => _hasResult; set => SetProperty(ref _hasResult, value); }
-
-        private string _resultMessage = "";
-        public string ResultMessage { get => _resultMessage; set => SetProperty(ref _resultMessage, value); }
-
-        private string _resultPassword = "";
-        public string ResultPassword { get => _resultPassword; set => SetProperty(ref _resultPassword, value); }
-
-        private Brush _resultColor = Brushes.Black;
-        public Brush ResultColor { get => _resultColor; set => SetProperty(ref _resultColor, value); }
-
         private string _statusMessage = "Готово";
         public string StatusMessage { get => _statusMessage; set => SetProperty(ref _statusMessage, value); }
 
         private Brush _statusDotBrush = Brushes.Gray;
         public Brush StatusDotBrush { get => _statusDotBrush; set => SetProperty(ref _statusDotBrush, value); }
-
-        // --- Массовая смена ---
-
-        public ObservableCollection<ChangeResult> RunResults { get; }
-
-        private bool _hasRunResults;
-        public bool HasRunResults { get => _hasRunResults; set => SetProperty(ref _hasRunResults, value); }
-
-        private string _runSummary = "";
-        public string RunSummary { get => _runSummary; set => SetProperty(ref _runSummary, value); }
 
         private bool _isBusy;
         public bool IsBusy
@@ -88,42 +74,78 @@ namespace PaswordChGui.ViewModels
             }
         }
 
+        // --- Свой пароль ---
+
+        private bool _hasOwnResult;
+        public bool HasOwnResult { get => _hasOwnResult; set => SetProperty(ref _hasOwnResult, value); }
+
+        private string _ownResultMessage = "";
+        public string OwnResultMessage { get => _ownResultMessage; set => SetProperty(ref _ownResultMessage, value); }
+
+        private string _ownResultPassword = "";
+        public string OwnResultPassword { get => _ownResultPassword; set => SetProperty(ref _ownResultPassword, value); }
+
+        private Brush _ownResultColor = Brushes.Black;
+        public Brush OwnResultColor { get => _ownResultColor; set => SetProperty(ref _ownResultColor, value); }
+
+        // --- Список пользователей ---
+
+        public ObservableCollection<UserItem> Users { get; }
+
+        public int SelectedCount => Users.Count(u => u.IsSelected && u.CanChange);
+        public int TotalCount => Users.Count;
+        public string SelectedCountText => $"Выбрано: {SelectedCount} из {TotalCount}";
+
+        // --- Результаты массовой смены ---
+
+        public ObservableCollection<ChangeResult> RunResults { get; }
+
+        private bool _hasRunResults;
+        public bool HasRunResults { get => _hasRunResults; set => SetProperty(ref _hasRunResults, value); }
+
+        private string _runSummary = "";
+        public string RunSummary { get => _runSummary; set => SetProperty(ref _runSummary, value); }
+
         // ==================== Команды ====================
 
         public AsyncRelayCommand PingCommand { get; }
-        public AsyncRelayCommand ChangeCommand { get; }
+        public AsyncRelayCommand ChangeOwnCommand { get; }
         public AsyncRelayCommand RefreshCommand { get; }
-        public AsyncRelayCommand RunAllCommand { get; }
+        public AsyncRelayCommand RunSelectedCommand { get; }
+        public RelayCommand SelectAllCommand { get; }
+        public RelayCommand DeselectAllCommand { get; }
 
-        // ==================== Реализация ====================
+        // ==================== Обновление ====================
 
         private async Task DoRefreshAsync()
         {
             IsBusy = true;
             SetStatusWarn("Обновление...");
+
             try
             {
-                await Task.Run(() =>
+                // === ФОН: только чтение файлов, БЕЗ ObservableCollection ===
+                var data = await Task.Run(() => LoadFromDisk()).ConfigureAwait(true);
+
+                // === UI-ПОТОК: применяем результаты ===
+                RoleText = data.RoleText;
+                IsManager = data.IsManager;
+                IntervalDaysText = data.IntervalDaysText;
+                NextRunText = data.NextRunText;
+
+                Users.Clear();
+                if (data.Users != null)
                 {
-                    try
+                    foreach (var u in data.Users)
                     {
-                        var ini = FindIni();
-                        if (ini != null)
-                        {
-                            RoleText = DetectRoleFromIni(ini, CurrentUser);
-                            ReadNextRunFromIni(ini);
-                        }
-                        else
-                        {
-                            RoleText = "my.ini не найден";
-                            IntervalDaysText = "—";
-                        }
+                        u.PropertyChanged += OnUserPropertyChanged;
+                        Users.Add(u);
                     }
-                    catch (Exception ex)
-                    {
-                        RoleText = "Ошибка чтения my.ini: " + ex.Message;
-                    }
-                }).ConfigureAwait(true);
+                }
+
+                OnPropertyChanged(nameof(TotalCount));
+                OnPropertyChanged(nameof(SelectedCount));
+                OnPropertyChanged(nameof(SelectedCountText));
 
                 await DoPingAsync().ConfigureAwait(true);
             }
@@ -154,8 +176,7 @@ namespace PaswordChGui.ViewModels
             catch (TimeoutException)
             {
                 PingStatus = "Служба не запущена";
-                SetStatusError("Служба PaswordChService не запущена. " +
-                               "Запустите её командой: sc start PaswordChService");
+                SetStatusError("Служба PaswordChService не запущена. Запустите её командой: sc start PaswordChService");
             }
             catch (Exception ex)
             {
@@ -164,61 +185,81 @@ namespace PaswordChGui.ViewModels
             }
         }
 
-        private async Task DoChangeAsync()
+        // ==================== Свой пароль ====================
+
+        private async Task DoChangeOwnAsync()
         {
             IsBusy = true;
-            HasResult = false;
-            SetStatusWarn("Смена пароля...");
+            HasOwnResult = false;
+            SetStatusWarn("Смена своего пароля...");
             try
             {
-                var target = string.IsNullOrWhiteSpace(TargetUser)
-                    ? null
-                    : TargetUser.Trim();
-
-                var res = await _pipe.ChangeAsync(target).ConfigureAwait(true);
+                var res = await _pipe.ChangeAsync(null).ConfigureAwait(true);
 
                 if (res.Success)
                 {
-                    ResultColor = new SolidColorBrush(Color.FromRgb(5, 150, 105));
-                    ResultMessage = "Пароль успешно изменён:";
-                    ResultPassword = res.NewPassword;
-                    SetStatusOk("Пароль успешно изменён");
+                    OwnResultColor = new SolidColorBrush(Color.FromRgb(5, 150, 105));
+                    OwnResultMessage = "Пароль успешно изменён:";
+                    OwnResultPassword = res.NewPassword;
+                    SetStatusOk("Ваш пароль успешно изменён");
                 }
                 else
                 {
-                    ResultColor = new SolidColorBrush(Color.FromRgb(220, 38, 38));
-                    ResultMessage = "Ошибка: " + res.Error;
-                    ResultPassword = "";
+                    OwnResultColor = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+                    OwnResultMessage = "Ошибка: " + res.Error;
+                    OwnResultPassword = "";
                     SetStatusError("Ошибка: " + res.Error);
                 }
             }
             catch (Exception ex)
             {
-                ResultColor = new SolidColorBrush(Color.FromRgb(220, 38, 38));
-                ResultMessage = "Ошибка: " + ex.Message;
-                ResultPassword = "";
+                OwnResultColor = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+                OwnResultMessage = "Ошибка: " + ex.Message;
+                OwnResultPassword = "";
                 SetStatusError("Ошибка: " + ex.Message);
             }
             finally
             {
-                HasResult = true;
+                HasOwnResult = true;
                 IsBusy = false;
             }
         }
 
-        private async Task DoRunAllAsync()
+        // ==================== Массовая смена выбранных ====================
+
+        private async Task DoRunSelectedAsync()
         {
-            // 1. Подтверждение
-            var answer = MessageBox.Show(
-                "ВНИМАНИЕ! Массовая смена паролей.\n\n" +
-                "Вы собираетесь сменить пароли для ВСЕХ пользователей из emails.csv.\n\n" +
+            var selected = Users.Where(u => u.IsSelected && u.CanChange).ToList();
+
+            if (selected.Count == 0)
+            {
+                MessageBox.Show(
+                    "Не выбрано ни одного пользователя.\n\n" +
+                    "Поставьте галочки в списке и повторите.",
+                    "PaswordCh",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            var preview = string.Join("\n", selected.Take(15).Select(u => "• " + u.Username));
+            if (selected.Count > 15)
+                preview += "\n• ... и ещё " + (selected.Count - 15);
+
+            var plural = selected.Count == 1 ? "пользователя" : "пользователей";
+            var message = string.Format(
+                "Сменить пароли для {0} {1}?\n\n" +
+                "{2}\n\n" +
                 "Что произойдёт:\n" +
-                "• Пароли всех пользователей (кроме защищённых) будут изменены прямо сейчас.\n" +
-                "• Каждый пользователь получит письмо с новым паролем или одноразовой ссылкой.\n" +
+                "• Пароли выбранных пользователей будут изменены прямо сейчас.\n" +
+                "• Каждый получит письмо с новым паролем или одноразовой ссылкой.\n" +
                 "• Результаты будут сохранены в ZIP-архив.\n" +
-                "• Администраторы получат отчёт о цикле.\n\n" +
-                "Отменить это действие после запуска нельзя.\n\n" +
+                "• Отменить действие после запуска нельзя.\n\n" +
                 "Продолжить?",
+                selected.Count, plural, preview);
+
+            var answer = MessageBox.Show(
+                message,
                 "Подтверждение массовой смены",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,
@@ -230,22 +271,22 @@ namespace PaswordChGui.ViewModels
                 return;
             }
 
-            // 2. Выполнение
             IsBusy = true;
             HasRunResults = false;
             RunResults.Clear();
             RunSummary = "";
-            SetStatusWarn("Массовая смена паролей...");
+            SetStatusWarn("Смена паролей выбранным...");
 
             try
             {
-                var run = await _pipe.RunAsync(null).ConfigureAwait(true);
+                var users = selected.Select(u => u.Username).ToArray();
+                var run = await _pipe.RunAsync(users).ConfigureAwait(true);
 
                 if (!string.IsNullOrEmpty(run.FatalError))
                 {
                     SetStatusError("Ошибка: " + run.FatalError);
                     MessageBox.Show(
-                        "Не удалось выполнить массовую смену:\n\n" + run.FatalError,
+                        "Не удалось выполнить смену:\n\n" + run.FatalError,
                         "Ошибка",
                         MessageBoxButton.OK,
                         MessageBoxImage.Error);
@@ -262,20 +303,19 @@ namespace PaswordChGui.ViewModels
                 HasRunResults = true;
 
                 if (err == 0 && ok > 0)
-                    SetStatusOk("Массовая смена завершена. Успешно: " + ok);
+                    SetStatusOk("Смена завершена. Успешно: " + ok);
                 else if (ok > 0)
                     SetStatusWarn(string.Format("Завершено с ошибками. Успешно: {0}, ошибок: {1}", ok, err));
                 else
-                    SetStatusError("Массовая смена не выполнена");
+                    SetStatusError("Смена не выполнена");
 
-                // Обновляем инфу о следующей смене — lastrun.txt мог перезаписаться
                 await DoRefreshAsync().ConfigureAwait(true);
             }
             catch (Exception ex)
             {
                 SetStatusError("Ошибка: " + ex.Message);
                 MessageBox.Show(
-                    "Непредвиденная ошибка при массовой смене:\n\n" + ex.Message,
+                    "Непредвиденная ошибка:\n\n" + ex.Message,
                     "Ошибка",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
@@ -283,6 +323,211 @@ namespace PaswordChGui.ViewModels
             finally
             {
                 IsBusy = false;
+            }
+        }
+
+        // ==================== Выбор всех / снятие выбора ====================
+
+        private void SelectAll(bool value)
+        {
+            foreach (var u in Users)
+            {
+                if (u.CanChange)
+                    u.IsSelected = value;
+            }
+            OnPropertyChanged(nameof(SelectedCount));
+            OnPropertyChanged(nameof(SelectedCountText));
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        private void OnUserPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(UserItem.IsSelected))
+            {
+                OnPropertyChanged(nameof(SelectedCount));
+                OnPropertyChanged(nameof(SelectedCountText));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        // ==================== Фоновое чтение ====================
+
+        /// <summary>Результат фонового чтения — переносится в UI-поток целиком.</summary>
+        private class IniSnapshot
+        {
+            public string RoleText;
+            public bool IsManager;
+            public string IntervalDaysText = "—";
+            public string NextRunText = "—";
+            public List<UserItem> Users;
+        }
+
+        private IniSnapshot LoadFromDisk()
+        {
+            var snap = new IniSnapshot();
+
+            try
+            {
+                var ini = FindIni();
+                if (ini == null)
+                {
+                    snap.RoleText = "my.ini не найден";
+                    snap.IsManager = false;
+                    return snap;
+                }
+
+                string roleText;
+                bool isManager;
+                DetectRole(ini, CurrentUser, out roleText, out isManager);
+
+                snap.RoleText = roleText;
+                snap.IsManager = isManager;
+
+                var info = ReadNextRunInfo(ini);
+                snap.IntervalDaysText = info.Item1;
+                snap.NextRunText = info.Item2;
+
+                if (isManager)
+                    snap.Users = ReadUsersFromDisk(ini);
+            }
+            catch (Exception ex)
+            {
+                snap.RoleText = "Ошибка чтения my.ini: " + ex.Message;
+                snap.IsManager = false;
+            }
+
+            return snap;
+        }
+
+        private static List<UserItem> ReadUsersFromDisk(string iniPath)
+        {
+            var list = new List<UserItem>();
+
+            var csv = FindCsv();
+            if (csv == null || !File.Exists(csv))
+                return list;
+
+            var protectedUsers = ReadProtectedUsers(iniPath);
+
+            foreach (var raw in File.ReadAllLines(csv, Encoding.UTF8))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+
+                var parts = line.Split(new[] { ';', ',' }, StringSplitOptions.None);
+                if (parts.Length < 2) continue;
+
+                var email = parts[0].Trim();
+                var user = parts[1].Trim();
+                if (user.Length == 0) continue;
+
+                list.Add(new UserItem
+                {
+                    Username = user,
+                    Email = email,
+                    IsProtected = protectedUsers.Contains(user.ToLowerInvariant()),
+                    IsSelected = false
+                });
+            }
+
+            return list;
+        }
+
+        private static HashSet<string> ReadProtectedUsers(string iniPath)
+        {
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (iniPath == null || !File.Exists(iniPath)) return result;
+
+            string section = "";
+            foreach (var raw in File.ReadAllLines(iniPath))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("#")) continue;
+
+                if (line.StartsWith("[") && line.EndsWith("]"))
+                {
+                    section = line.Substring(1, line.Length - 2).Trim();
+                    continue;
+                }
+
+                if (!string.Equals(section, "Access", StringComparison.OrdinalIgnoreCase)) continue;
+
+                var eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+
+                var key = line.Substring(0, eq).Trim();
+                if (!string.Equals(key, "ProtectedUsers", StringComparison.OrdinalIgnoreCase)) continue;
+
+                var val = line.Substring(eq + 1).Trim();
+                foreach (var u in val.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var name = u.Trim();
+                    if (name.Length > 0) result.Add(name.ToLowerInvariant());
+                }
+                break;
+            }
+
+            return result;
+        }
+
+        /// <summary>Возвращает (IntervalDaysText, NextRunText).</summary>
+        private static Tuple<string, string> ReadNextRunInfo(string ini)
+        {
+            try
+            {
+                int intervalDays = 30;
+                string section = "";
+                foreach (var raw in File.ReadAllLines(ini))
+                {
+                    var line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("#")) continue;
+
+                    if (line.StartsWith("[") && line.EndsWith("]"))
+                    {
+                        section = line.Substring(1, line.Length - 2).Trim();
+                        continue;
+                    }
+                    if (!string.Equals(section, "Service", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    var eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+
+                    var key = line.Substring(0, eq).Trim();
+                    if (string.Equals(key, "IntervalDays", StringComparison.OrdinalIgnoreCase))
+                    {
+                        int v;
+                        if (int.TryParse(line.Substring(eq + 1).Trim(), out v) && v > 0)
+                            intervalDays = v;
+                        break;
+                    }
+                }
+
+                var intervalText = intervalDays.ToString();
+
+                var lastRunPath = FindLastRunFile();
+                if (lastRunPath == null || !File.Exists(lastRunPath))
+                    return Tuple.Create(intervalText, "—");
+
+                var text = File.ReadAllText(lastRunPath).Trim();
+                DateTime lastRun;
+                if (!DateTime.TryParse(text, out lastRun))
+                    return Tuple.Create(intervalText, "—");
+
+                var next = lastRun.AddDays(intervalDays);
+                var left = next - DateTime.Now;
+
+                string nextText = left.TotalSeconds <= 0
+                    ? "срок наступил"
+                    : string.Format("{0}  (через {1} дн. {2} ч.)",
+                        next.ToString("yyyy-MM-dd HH:mm"),
+                        left.Days,
+                        left.Hours);
+
+                return Tuple.Create(intervalText, nextText);
+            }
+            catch
+            {
+                return Tuple.Create("—", "—");
             }
         }
 
@@ -306,7 +551,7 @@ namespace PaswordChGui.ViewModels
             StatusDotBrush = new SolidColorBrush(Color.FromRgb(220, 38, 38));
         }
 
-        // ==================== Вспомогательное ====================
+        // ==================== Поиск файлов ====================
 
         private static string FindIni()
         {
@@ -319,7 +564,31 @@ namespace PaswordChGui.ViewModels
             return candidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists);
         }
 
-        private static string DetectRoleFromIni(string iniPath, string fullUser)
+        private static string FindCsv()
+        {
+            var candidates = new[]
+            {
+                @"C:\Program Files\PaswordCh\emails.csv",
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "emails.csv"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "emails.csv"),
+            };
+            return candidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists);
+        }
+
+        private static string FindLastRunFile()
+        {
+            var candidates = new[]
+            {
+                @"C:\Program Files\PaswordCh\Logs\lastrun.txt",
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs", "lastrun.txt"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "Logs", "lastrun.txt"),
+            };
+            return candidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists);
+        }
+
+        // ==================== Роль ====================
+
+        private static void DetectRole(string iniPath, string fullUser, out string roleText, out bool isManager)
         {
             var shortUser = fullUser.Contains("\\")
                 ? fullUser.Substring(fullUser.IndexOf('\\') + 1)
@@ -351,13 +620,15 @@ namespace PaswordChGui.ViewModels
                 if (string.Equals(key, "ProtectedUsers", StringComparison.OrdinalIgnoreCase)) protectedUsers = val;
             }
 
-            bool isManager = Contains(managers, shortUser);
-            bool isProtected = Contains(protectedUsers, shortUser);
+            bool m = Contains(managers, shortUser);
+            bool p = Contains(protectedUsers, shortUser);
 
-            if (isManager && isProtected) return "Менеджер (свой пароль защищён)";
-            if (isManager) return "Менеджер";
-            if (isProtected) return "Защищённый логин";
-            return "Обычный пользователь";
+            isManager = m;
+
+            if (m && p) roleText = "Менеджер (свой пароль защищён)";
+            else if (m) roleText = "Менеджер";
+            else if (p) roleText = "Защищённый логин";
+            else roleText = "Обычный пользователь";
         }
 
         private static bool Contains(string list, string user)
@@ -367,81 +638,33 @@ namespace PaswordChGui.ViewModels
                 .Select(s => s.Trim())
                 .Any(s => string.Equals(s, user, StringComparison.OrdinalIgnoreCase));
         }
+    }
 
-        private void ReadNextRunFromIni(string ini)
+    /// <summary>Простой логгер GUI — пишет в %LocalAppData%\PaswordChGui\gui.log</summary>
+    internal static class Logger
+    {
+        private static readonly object _lock = new object();
+        private static readonly string _path = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "PaswordChGui", "gui.log");
+
+        public static void Warn(string msg) { Write("WARN", msg); }
+        public static void Info(string msg) { Write("INFO", msg); }
+        public static void Error(string msg) { Write("ERROR", msg); }
+
+        private static void Write(string level, string msg)
         {
             try
             {
-                int intervalDays = 30;
-                string section = "";
-                foreach (var raw in File.ReadAllLines(ini))
+                lock (_lock)
                 {
-                    var line = raw.Trim();
-                    if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("#")) continue;
-
-                    if (line.StartsWith("[") && line.EndsWith("]"))
-                    {
-                        section = line.Substring(1, line.Length - 2).Trim();
-                        continue;
-                    }
-                    if (!string.Equals(section, "Service", StringComparison.OrdinalIgnoreCase)) continue;
-
-                    var eq = line.IndexOf('=');
-                    if (eq <= 0) continue;
-
-                    var key = line.Substring(0, eq).Trim();
-                    if (string.Equals(key, "IntervalDays", StringComparison.OrdinalIgnoreCase))
-                    {
-                        int v;
-                        if (int.TryParse(line.Substring(eq + 1).Trim(), out v) && v > 0)
-                            intervalDays = v;
-                        break;
-                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(_path));
+                    File.AppendAllText(_path,
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
+                        " [" + level + "] " + msg + Environment.NewLine);
                 }
-
-                IntervalDaysText = intervalDays.ToString();
-
-                var lastRunPath = FindLastRunFile();
-                if (lastRunPath == null || !File.Exists(lastRunPath))
-                {
-                    NextRunText = "—";
-                    return;
-                }
-
-                var text = File.ReadAllText(lastRunPath).Trim();
-                DateTime lastRun;
-                if (!DateTime.TryParse(text, out lastRun))
-                {
-                    NextRunText = "—";
-                    return;
-                }
-
-                var next = lastRun.AddDays(intervalDays);
-                var left = next - DateTime.Now;
-
-                if (left.TotalSeconds <= 0)
-                    NextRunText = "срок наступил";
-                else
-                    NextRunText = string.Format("{0}  (через {1} дн. {2} ч.)",
-                        next.ToString("yyyy-MM-dd HH:mm"),
-                        left.Days,
-                        left.Hours);
             }
-            catch
-            {
-                NextRunText = "—";
-            }
-        }
-
-        private static string FindLastRunFile()
-        {
-            var candidates = new[]
-            {
-                @"C:\Program Files\PaswordCh\Logs\lastrun.txt",
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs", "lastrun.txt"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "Logs", "lastrun.txt"),
-            };
-            return candidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists);
+            catch { }
         }
     }
 }
