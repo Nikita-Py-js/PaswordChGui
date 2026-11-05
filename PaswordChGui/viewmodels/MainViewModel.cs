@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using PaswordChGui.Infrastructure;
@@ -21,15 +22,24 @@ namespace PaswordChGui.ViewModels
 
         public MainViewModel()
         {
+            // Инициализация команд
             PingCommand = new AsyncRelayCommand(DoPingAsync, () => !IsBusy);
             ChangeOwnCommand = new AsyncRelayCommand(DoChangeOwnAsync, () => !IsBusy);
             RefreshCommand = new AsyncRelayCommand(DoRefreshAsync, () => !IsBusy);
             RunSelectedCommand = new AsyncRelayCommand(DoRunSelectedAsync, () => !IsBusy);
             SelectAllCommand = new RelayCommand(_ => SelectAll(true));
             DeselectAllCommand = new RelayCommand(_ => SelectAll(false));
+            SortCommand = new RelayCommand(param => SortUsers(param as string));
+            CopyPasswordCommand = new RelayCommand(obj => CopyPasswordToClipboard(obj as string));
 
+            // Коллекции
             Users = new ObservableCollection<UserItem>();
             RunResults = new ObservableCollection<ChangeResult>();
+
+            // Настройка представления для поиска и сортировки
+            UsersView = CollectionViewSource.GetDefaultView(Users);
+            UsersView.Filter = FilterUsers;
+            UsersView.SortDescriptions.Add(new SortDescription("Username", ListSortDirection.Ascending));
 
             CurrentUser = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
             SetStatusWarn("Проверка связи со службой...");
@@ -91,6 +101,21 @@ namespace PaswordChGui.ViewModels
         // --- Список пользователей ---
 
         public ObservableCollection<UserItem> Users { get; }
+        public ICollectionView UsersView { get; }
+
+        private string _searchText = "";
+        public string SearchText
+        {
+            get => _searchText;
+            set
+            {
+                if (SetProperty(ref _searchText, value))
+                {
+                    UsersView.Refresh();
+                    OnPropertyChanged(nameof(SelectedCountText));
+                }
+            }
+        }
 
         public int SelectedCount => Users.Count(u => u.IsSelected && u.CanChange);
         public int TotalCount => Users.Count;
@@ -114,8 +139,79 @@ namespace PaswordChGui.ViewModels
         public AsyncRelayCommand RunSelectedCommand { get; }
         public RelayCommand SelectAllCommand { get; }
         public RelayCommand DeselectAllCommand { get; }
+        public RelayCommand SortCommand { get; }
+        public RelayCommand CopyPasswordCommand { get; }
 
-        // ==================== Обновление ====================
+        // ==================== Логика: Поиск и Сортировка ====================
+
+        private bool FilterUsers(object item)
+        {
+            if (item is UserItem user)
+            {
+                if (string.IsNullOrWhiteSpace(SearchText)) return true;
+                var query = SearchText.Trim().ToLowerInvariant();
+                return (user.Username != null && user.Username.ToLowerInvariant().Contains(query)) ||
+                       (user.Email != null && user.Email.ToLowerInvariant().Contains(query));
+            }
+            return false;
+        }
+
+        private void SortUsers(string propertyName)
+        {
+            if (string.IsNullOrEmpty(propertyName)) return;
+
+            var currentSort = UsersView.SortDescriptions.FirstOrDefault();
+            var direction = ListSortDirection.Ascending;
+
+            if (currentSort != null && currentSort.PropertyName == propertyName)
+            {
+                direction = currentSort.Direction == ListSortDirection.Ascending
+                    ? ListSortDirection.Descending
+                    : ListSortDirection.Ascending;
+            }
+
+            UsersView.SortDescriptions.Clear();
+            UsersView.SortDescriptions.Add(new SortDescription(propertyName, direction));
+        }
+
+        private void SelectAll(bool value)
+        {
+            // Выбираем только тех, кто виден в данный момент (после фильтрации поиска)
+            foreach (var u in UsersView.Cast<UserItem>())
+            {
+                if (u.CanChange)
+                    u.IsSelected = value;
+            }
+            OnPropertyChanged(nameof(SelectedCount));
+            OnPropertyChanged(nameof(SelectedCountText));
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        private void OnUserPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(UserItem.IsSelected))
+            {
+                OnPropertyChanged(nameof(SelectedCount));
+                OnPropertyChanged(nameof(SelectedCountText));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private void CopyPasswordToClipboard(string password)
+        {
+            if (string.IsNullOrEmpty(password)) return;
+            try
+            {
+                Clipboard.SetText(password);
+                SetStatusOk("Пароль скопирован в буфер обмена");
+            }
+            catch (Exception ex)
+            {
+                SetStatusError("Ошибка копирования: " + ex.Message);
+            }
+        }
+
+        // ==================== Основные операции ====================
 
         private async Task DoRefreshAsync()
         {
@@ -124,10 +220,8 @@ namespace PaswordChGui.ViewModels
 
             try
             {
-                // === ФОН: только чтение файлов, БЕЗ ObservableCollection ===
                 var data = await Task.Run(() => LoadFromDisk()).ConfigureAwait(true);
 
-                // === UI-ПОТОК: применяем результаты ===
                 RoleText = data.RoleText;
                 IsManager = data.IsManager;
                 IntervalDaysText = data.IntervalDaysText;
@@ -142,6 +236,8 @@ namespace PaswordChGui.ViewModels
                         Users.Add(u);
                     }
                 }
+
+                UsersView.Refresh();
 
                 OnPropertyChanged(nameof(TotalCount));
                 OnPropertyChanged(nameof(SelectedCount));
@@ -185,8 +281,6 @@ namespace PaswordChGui.ViewModels
             }
         }
 
-        // ==================== Свой пароль ====================
-
         private async Task DoChangeOwnAsync()
         {
             IsBusy = true;
@@ -224,8 +318,6 @@ namespace PaswordChGui.ViewModels
                 IsBusy = false;
             }
         }
-
-        // ==================== Массовая смена выбранных ====================
 
         private async Task DoRunSelectedAsync()
         {
@@ -326,33 +418,28 @@ namespace PaswordChGui.ViewModels
             }
         }
 
-        // ==================== Выбор всех / снятие выбора ====================
+        // ==================== Статус ====================
 
-        private void SelectAll(bool value)
+        private void SetStatusOk(string message)
         {
-            foreach (var u in Users)
-            {
-                if (u.CanChange)
-                    u.IsSelected = value;
-            }
-            OnPropertyChanged(nameof(SelectedCount));
-            OnPropertyChanged(nameof(SelectedCountText));
-            CommandManager.InvalidateRequerySuggested();
+            StatusMessage = message;
+            StatusDotBrush = new SolidColorBrush(Color.FromRgb(5, 150, 105));
         }
 
-        private void OnUserPropertyChanged(object sender, PropertyChangedEventArgs e)
+        private void SetStatusWarn(string message)
         {
-            if (e.PropertyName == nameof(UserItem.IsSelected))
-            {
-                OnPropertyChanged(nameof(SelectedCount));
-                OnPropertyChanged(nameof(SelectedCountText));
-                CommandManager.InvalidateRequerySuggested();
-            }
+            StatusMessage = message;
+            StatusDotBrush = new SolidColorBrush(Color.FromRgb(255, 196, 0));
         }
 
-        // ==================== Фоновое чтение ====================
+        private void SetStatusError(string message)
+        {
+            StatusMessage = message;
+            StatusDotBrush = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+        }
 
-        /// <summary>Результат фонового чтения — переносится в UI-поток целиком.</summary>
+        // ==================== Фоновое чтение с диска ====================
+
         private class IniSnapshot
         {
             public string RoleText;
@@ -470,7 +557,6 @@ namespace PaswordChGui.ViewModels
             return result;
         }
 
-        /// <summary>Возвращает (IntervalDaysText, NextRunText).</summary>
         private static Tuple<string, string> ReadNextRunInfo(string ini)
         {
             try
@@ -531,28 +617,6 @@ namespace PaswordChGui.ViewModels
             }
         }
 
-        // ==================== Статус ====================
-
-        private void SetStatusOk(string message)
-        {
-            StatusMessage = message;
-            StatusDotBrush = new SolidColorBrush(Color.FromRgb(5, 150, 105));
-        }
-
-        private void SetStatusWarn(string message)
-        {
-            StatusMessage = message;
-            StatusDotBrush = new SolidColorBrush(Color.FromRgb(255, 196, 0));
-        }
-
-        private void SetStatusError(string message)
-        {
-            StatusMessage = message;
-            StatusDotBrush = new SolidColorBrush(Color.FromRgb(220, 38, 38));
-        }
-
-        // ==================== Поиск файлов ====================
-
         private static string FindIni()
         {
             var candidates = new[]
@@ -585,8 +649,6 @@ namespace PaswordChGui.ViewModels
             };
             return candidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists);
         }
-
-        // ==================== Роль ====================
 
         private static void DetectRole(string iniPath, string fullUser, out string roleText, out bool isManager)
         {
