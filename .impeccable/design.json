@@ -1,0 +1,143 @@
+﻿{
+  "schemaVersion": 2,
+  "title": "Design System: PaswordCh",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Глубокий бирюзовый",
+        "canonical": "#00695F"
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Белый",
+        "canonical": "#FFFFFF"
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Панель",
+        "canonical": "#F0F6F5"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Разделитель",
+        "canonical": "#DBE6E4"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Светлый текст",
+        "canonical": "#172F35"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Подпись",
+        "canonical": "#50656B"
+      },
+      "action": {
+        "role": "neutral",
+        "displayName": "Вторичная кнопка",
+        "canonical": "#E7EFEE"
+      },
+      "on-accent": {
+        "role": "neutral",
+        "displayName": "Текст на янтаре",
+        "canonical": "#FFFFFF"
+      },
+      "selected": {
+        "role": "neutral",
+        "displayName": "Выделенная строка",
+        "canonical": "#DCF4EE"
+      }
+    },
+    "typographyMeta": {
+      "heading": {
+        "displayName": "Заголовок",
+        "purpose": "Заголовок"
+      },
+      "value": {
+        "displayName": "Значение",
+        "purpose": "Значение"
+      },
+      "body": {
+        "displayName": "Текст строки",
+        "purpose": "Текст строки"
+      },
+      "caption": {
+        "displayName": "Подпись роли",
+        "purpose": "Подпись роли"
+      },
+      "password": {
+        "displayName": "Пароль в результатах",
+        "purpose": "Пароль в результатах"
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "Сменить мой пароль",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Основное действие.",
+      "html": "<div style=\"background:#FFFFFF;padding:10px\"><button class=\"ds-button-primary\">Сменить мой пароль</button></div>",
+      "css": ".ds-button-primary{background:#00695F;color:#FFFFFF;padding:10px 16px;font:600 14px \"Segoe UI\";border:0;border-radius:8px;}.ds-button-primary:hover{box-shadow:inset 0 0 0 100px #ffffff20}.ds-button-primary:focus-visible,.ds-button-primary:focus-within{outline:1px solid #00695F}.ds-button-primary:active{box-shadow:inset 0 0 0 100px #00000030}"
+    },
+    {
+      "name": "Обновить",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Повторная загрузка данных.",
+      "html": "<div style=\"background:#FFFFFF;padding:10px\"><button class=\"ds-button-secondary\">Обновить</button></div>",
+      "css": ".ds-button-secondary{background:#E7EFEE;color:#172F35;padding:10px 16px;font:600 14px \"Segoe UI\";border:0;border-radius:8px;}.ds-button-secondary:hover{box-shadow:inset 0 0 0 100px #ffffff20}.ds-button-secondary:focus-visible,.ds-button-secondary:focus-within{outline:1px solid #00695F}.ds-button-secondary:active{box-shadow:inset 0 0 0 100px #00000030}"
+    },
+    {
+      "name": "Снять весь выбор",
+      "kind": "button",
+      "refersTo": "button-flat",
+      "description": "Сброс отметок.",
+      "html": "<div style=\"background:#FFFFFF;padding:10px\"><button class=\"ds-button-flat\">Снять весь выбор</button></div>",
+      "css": ".ds-button-flat{background:transparent;color:#50656B;padding:8px 10px;font:600 14px \"Segoe UI\";border:0;border-radius:8px;}.ds-button-flat:hover{box-shadow:inset 0 0 0 100px #ffffff20}.ds-button-flat:focus-visible,.ds-button-flat:focus-within{outline:1px solid #00695F}.ds-button-flat:active{box-shadow:inset 0 0 0 100px #00000030}"
+    },
+    {
+      "name": "Поиск по логину или почте",
+      "kind": "input",
+      "refersTo": "search",
+      "description": "Фильтр списка.",
+      "html": "<div style=\"background:#FFFFFF;padding:10px\"><input class=\"ds-search\" aria-label=\"Поиск по логину или почте\" placeholder=\"Поиск по логину или почте\"></div>",
+      "css": ".ds-search{background:#F0F6F5;color:#172F35;padding:0 12px;font:400 14px \"Segoe UI\";border:0;border-radius:8px;height:39px;border:1px solid #829995}.ds-search:hover{box-shadow:inset 0 0 0 100px #ffffff20}.ds-search:focus-visible,.ds-search:focus-within{outline:1px solid #00695F}.ds-search:active{box-shadow:inset 0 0 0 100px #00000030}.ds-search::placeholder{color:#50656B}"
+    },
+    {
+      "name": "Пользователи",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Активная вкладка.",
+      "html": "<button class=\"ds-tab\">Пользователи</button>",
+      "css": ".ds-tab{background:#CDEDE5;color:#00695F;border:0;border-radius:9px;padding:13px;font:600 14px \"Segoe UI\"}.ds-tab:focus-visible{outline:2px solid #00695F}"
+    },
+    {
+      "name": "Отмеченная запись",
+      "kind": "custom",
+      "refersTo": "row",
+      "description": "Выбор пользователя.",
+      "html": "<label class=\"ds-row\"><input type=\"checkbox\" checked><span>d.smirnov<br><small>d.smirnov@example.org</small></span></label>",
+      "css": ".ds-row{display:flex;align-items:center;gap:12px;padding:9px 10px;background:#DCF4EE;color:#00695F;font:600 15px \"Segoe UI\";accent-color:#00695F}.ds-row small{color:#50656B;font:400 13px \"Segoe UI\"}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Светлый справочник",
+    "overview": "Слева расположены разделы и профиль, в центре — поиск и список пользователей. Справа менеджер проверяет выбор независимо от фильтра. Сотрудник видит свою учётную запись и описание последствий смены пароля.",
+    "keyCharacteristics": [
+      "Белый рабочий фон и светлые мятные панели.",
+      "Логин над адресом почты.",
+      "Постоянная область выбора справа."
+    ],
+    "rules": [],
+    "dos": [
+      "Показывайте скрытые поиском записи в правой панели.",
+      "Дублируйте цвет состояния текстом или знаком."
+    ],
+    "donts": [
+      "Не скрывайте основное действие при прокрутке."
+    ]
+  },
+  "generatedAt": "2026-12-12T18:40:31.347Z"
+}

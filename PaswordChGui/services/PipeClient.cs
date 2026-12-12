@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
@@ -193,8 +193,8 @@ namespace PaswordChGui.Services
         public string StatusText => Success ? "OK" : ("Ошибка: " + (Error ?? "?"));
         public System.Windows.Media.Brush StatusColor
             => Success
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(5, 150, 105))
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(220, 38, 38));
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 111, 81))
+                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(174, 41, 50));
     }
 
     public class RunResult

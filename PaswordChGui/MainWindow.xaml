@@ -1,356 +1,317 @@
-<Window x:Class="PaswordChGui.MainWindow"
+﻿<Window x:Class="PaswordChGui.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="PaswordCh — смена паролей"
-        Height="760" Width="900"
-        WindowStartupLocation="CenterScreen"
-        Background="{StaticResource Brush.AppBackground}"
-        FontFamily="Segoe UI">
+        Title="PaswordCh — управление паролями" Icon="icon-gui.ico"
+        Width="1060" Height="690" MinWidth="850" MinHeight="550"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
+        Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <TabControl TabStripPlacement="Left" SelectedIndex="{Binding Page, Mode=TwoWay}" Foreground="{StaticResource Ink}">
+        <TabControl.Template>
+            <ControlTemplate TargetType="TabControl">
+                <DockPanel Background="{StaticResource Canvas}">
+                    <Border DockPanel.Dock="Left" Background="{StaticResource Sidebar}" Width="188" Padding="12,25,12,20">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="9,0,0,36">
+                                <Path Data="M19,17 A9,9 0 1 0 12,23 L16,27 H21 V32 H29 V26 Z M7,11 A2,2 0 1 0 11,11 A2,2 0 1 0 7,11"
+                                      Stretch="Uniform" Width="28" Height="30" Fill="{StaticResource Accent}" VerticalAlignment="Center"/>
+                                <TextBlock Text="PaswordCh" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <Border DockPanel.Dock="Bottom" Padding="8,16,8,0" BorderThickness="0,1,0,0" BorderBrush="#CADBD8">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding CurrentUser}" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentUser}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding RoleText}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" MaxHeight="52" ToolTip="{Binding RoleText}"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </DockPanel>
+                    </Border>
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="24,12">
+                        <DockPanel>
+                            <Ellipse Width="8" Height="8" Fill="{Binding StatusDotBrush}" Margin="0,0,10,0"/>
+                            <ScrollViewer MaxHeight="54" VerticalScrollBarVisibility="Auto" Focusable="True" AutomationProperties.Name="{Binding StatusMessage}">
+                                <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MutedText}" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                    <ProgressBar DockPanel.Dock="Top" Height="2" Foreground="{StaticResource Accent}" Background="Transparent" BorderThickness="0"
+                                 IsIndeterminate="{Binding IsBusy}" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}"/>
+                    <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="22,24,22,20" MaxWidth="1250"/>
+                </DockPanel>
+            </ControlTemplate>
+        </TabControl.Template>
 
-    <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-    </Window.Resources>
-
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-
-        <!-- ============================================================
-             ШАПКА
-             ============================================================ -->
-        <Border Grid.Row="0" Style="{StaticResource GlassPanel}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="EFSOL"
-                               FontSize="22" FontWeight="Black" Foreground="{StaticResource Brush.White}" />
-                    <TextBlock Text="Смена паролей пользователей"
-                               FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,2,0,0" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <TextBlock Text="{Binding CurrentUser, Mode=OneWay}"
-                               FontSize="13" Foreground="{StaticResource Brush.Accent}" FontWeight="SemiBold"
-                               HorizontalAlignment="Right" />
-                    <TextBlock Text="{Binding RoleText, Mode=OneWay}"
-                               FontSize="11" Foreground="{StaticResource Brush.TextSecondary}"
-                               HorizontalAlignment="Right" Margin="0,2,0,0" />
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <!-- ============================================================
-             ВКЛАДКИ
-             ============================================================ -->
-        <TabControl Grid.Row="1" Margin="24,20,24,12"
-                    Style="{StaticResource EfsolTabControl}">
-
-            <!-- === СТАТУС === -->
-            <TabItem Header="Статус" Style="{StaticResource EfsolTabItem}">
-                <Border Style="{StaticResource GlassCard}" Margin="0,12,0,0">
-                    <StackPanel>
-                        <TextBlock Text="Связь со службой"
-                                   FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,0,0,16" />
-
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="180" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Состояние:" Foreground="{StaticResource Brush.TextSecondary}" />
-                            <TextBlock Grid.Column="1" Text="{Binding PingStatus}" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
-                        </Grid>
-
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="180" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Следующая смена:" Foreground="{StaticResource Brush.TextSecondary}" />
-                            <TextBlock Grid.Column="1" Text="{Binding NextRunText}" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
-                        </Grid>
-
-                        <Grid Margin="0,0,0,24">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="180" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Интервал (дней):" Foreground="{StaticResource Brush.TextSecondary}" />
-                            <TextBlock Grid.Column="1" Text="{Binding IntervalDaysText}" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
-                        </Grid>
-
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="Проверить связь"
-                                    Command="{Binding PingCommand}"
-                                    Style="{StaticResource PrimaryButton}"
-                                    Margin="0,0,12,0" />
-                            <Button Content="Обновить"
-                                    Command="{Binding RefreshCommand}"
-                                    Style="{StaticResource PrimaryButton}" />
+        <TabItem Header="Свой пароль" Tag="&#xE72E;">
+            <ScrollViewer Foreground="{StaticResource Ink}" VerticalScrollBarVisibility="Auto">
+                <StackPanel MaxWidth="620" Margin="0,24">
+                    <TextBlock Text="Мой пароль" Style="{StaticResource Heading}"/>
+                    <Border CornerRadius="16" Margin="0,22,0,22" Padding="24" Background="#E3F5EF">
+                        <DockPanel>
+                            <Border Background="{StaticResource Accent}" CornerRadius="26" Width="52" Height="52" Margin="0,0,18,0">
+                                <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Учётная запись Windows" Style="{StaticResource MutedText}"/>
+                                <TextBlock Text="{Binding CurrentUser}" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <TextBlock Text="Служба создаст новый пароль и покажет его в этом окне. Старый пароль сразу перестанет действовать."
+                               TextWrapping="Wrap" FontSize="16" LineHeight="25"/>
+                    <Button Content="Сменить мой пароль" Command="{Binding ChangeOwnCommand}" Margin="0,22,0,0"
+                            HorizontalAlignment="Left" Style="{StaticResource Primary}" Padding="22,13"/>
+                    <Border Margin="0,22,0,0" CornerRadius="12" Padding="20" Background="{StaticResource Panel}" Visibility="{Binding HasOwnResult, Converter={StaticResource Visible}}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding OwnResultMessage}" Foreground="{Binding OwnResultColor}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding OwnResultPassword}" FontFamily="Consolas" Style="{StaticResource Value}"/>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-            </TabItem>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Пользователи" Tag="&#xE716;" Visibility="{Binding IsManager, Converter={StaticResource Visible}}">
+            <Grid TextElement.Foreground="{StaticResource Ink}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="0,0,0,16">
+                    <Button DockPanel.Dock="Right" Content="Обновить" Command="{Binding RefreshCommand}" ToolTip="Перечитать список и сбросить выбор"/>
+                    <ToggleButton DockPanel.Dock="Right" Margin="0,0,10,0" Style="{StaticResource ResultSwitch}" AutomationProperties.Name="Показать результаты"
+                                  IsChecked="{Binding ShowResults}" Visibility="{Binding HasRunResults, Converter={StaticResource Visible}}"/>
+                    <TextBlock>
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Heading}">
+                                <Setter Property="Text" Value="Пользователи"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowResults}" Value="True">
+                                        <Setter Property="Text" Value="Результаты смены"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </DockPanel>
+                <DockPanel Grid.Row="1">
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowResults}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
 
-            <!-- === ПОЛЬЗОВАТЕЛИ (только для менеджеров) === -->
-            <TabItem Header="Пользователи" Style="{StaticResource EfsolTabItem}"
-                     Visibility="{Binding IsManager, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                <Border Style="{StaticResource GlassCard}" Margin="0,12,0,0">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="60" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <!-- Поиск и кнопки -->
-                        <Grid Grid.Row="0" Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="250" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-
-                            <TextBlock Grid.Column="0" Text="Пользователи из emails.csv" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" VerticalAlignment="Center" />
-
-                            <!-- Поиск -->
-                            <Grid Grid.Column="1" Margin="0,0,12,0">
-                                <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" />
-                                <TextBlock Text="Поиск по логину или email..." IsHitTestVisible="False" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Border DockPanel.Dock="Right" Background="{StaticResource Panel}" CornerRadius="14" Width="214" Margin="16,0,0,0" Padding="14,16">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <TextBlock Text="Кому сменить пароль" FontWeight="SemiBold" FontSize="16"/>
+                                <TextBlock Text="{Binding SelectedCountText}" Style="{StaticResource MutedText}" Margin="0,6,0,0" FontSize="13"/>
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                                <Button Style="{StaticResource Flat}" Content="Снять весь выбор" Command="{Binding DeselectAllCommand}" Margin="0,0,0,6"/>
+                                <Button Style="{StaticResource Primary}" Content="Сменить пароли" Command="{Binding RunSelectedCommand}" Padding="8,12"/>
+                            </StackPanel>
+                            <Grid>
+                                <TextBlock Text="Отметьте пользователей в списке слева. Выбранные записи останутся здесь при поиске." VerticalAlignment="Center">
                                     <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
-                                                    <Setter Property="Visibility" Value="Visible" />
+                                                <DataTrigger Binding="{Binding SelectedCount}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
+                                <ListView ItemsSource="{Binding SelectedUsers}" ItemContainerStyle="{StaticResource TableRow}" AutomationProperties.Name="Выбранные пользователи">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel>
+                                                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IsSelected}" ToolTip="Убрать из выбранных"
+                                                          AutomationProperties.Name="{Binding Username}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Username}" ToolTip="{Binding Username}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
                             </Grid>
+                        </DockPanel>
+                    </Border>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" Height="41">
+                        <Border Background="{StaticResource Panel}" CornerRadius="8" Padding="12,0" BorderThickness="1">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="#829995"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                            <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <DockPanel>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE721;" FontSize="15"/>
+                                <Grid>
+                                    <TextBox x:Name="SearchBox" Background="Transparent" Foreground="{StaticResource Ink}" BorderThickness="0"
+                                             VerticalContentAlignment="Center" CaretBrush="{StaticResource Ink}" AutomationProperties.Name="Поиск по логину или почте"
+                                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <TextBlock Text="Поиск по логину или почте" Foreground="{StaticResource Muted}" IsHitTestVisible="False" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                    </DockPanel>
 
-                            <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                <Button Content="Выбрать всех" Command="{Binding SelectAllCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
-                                <Button Content="Снять выбор" Command="{Binding DeselectAllCommand}" Style="{StaticResource PrimaryButton}" />
-                            </StackPanel>
-                        </Grid>
-
-                        <!-- Заголовки колонок (сортировка) -->
-                        <Grid Grid.Row="1" Margin="4,0,10,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="220" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-
-                            <TextBlock Grid.Column="0" Text=" " Margin="0,0,12,0" />
-
-                            <Button Grid.Column="1" Command="{Binding SortCommand}" CommandParameter="Username" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Left" Cursor="Hand">
-                                <TextBlock Text="Логин ↕" Foreground="{StaticResource Brush.TextSecondary}" FontWeight="SemiBold" FontSize="12" />
-                            </Button>
-
-                            <Button Grid.Column="2" Command="{Binding SortCommand}" CommandParameter="Email" Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Left" Cursor="Hand">
-                                <TextBlock Text="Email ↕" Foreground="{StaticResource Brush.TextSecondary}" FontWeight="SemiBold" FontSize="12" />
-                            </Button>
-                        </Grid>
-
-                        <!-- Список пользователей -->
-                        <ListView Grid.Row="2" ItemsSource="{Binding UsersView}" 
-                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                  VirtualizingStackPanel.IsVirtualizing="True" 
-                                  VirtualizingStackPanel.VirtualizationMode="Recycling">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" LastChildFill="False">
+                        <Button DockPanel.Dock="Right" Content="Выбрать видимых" FontSize="13" Padding="6,9" Foreground="{StaticResource Accent}"
+                                Style="{StaticResource Flat}" Command="{Binding SelectAllCommand}"/>
+                        <Button Style="{StaticResource Flat}" Content="{Binding LoginHeader}" Command="{Binding SortCommand}" CommandParameter="Username"/>
+                        <Button Style="{StaticResource Flat}" Content="{Binding EmailHeader}" Command="{Binding SortCommand}" CommandParameter="Email"/>
+                    </DockPanel>
+                    <Grid>
+                        <ListView x:Name="UserList" ItemsSource="{Binding UsersView}">
                             <ListView.ItemContainerStyle>
-                                <Style TargetType="ListViewItem">
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                    <Setter Property="VerticalContentAlignment" Value="Center" />
-                                    <Setter Property="Padding" Value="4,8" />
-                                    <Setter Property="Background" Value="Transparent" />
-
-                                    <!-- Обработчик клика по всей строке -->
-                                    <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ListViewItem_PreviewMouseLeftButtonDown" />
-
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ListViewItem">
-                                                <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                                                    <ContentPresenter />
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Bd" Property="Background" Value="#15FFFFFF" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource TableRow}">
+                                    <EventSetter Event="PreviewKeyDown" Handler="UserRow_PreviewKeyDown"/>
+                                    <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ListViewItem_PreviewMouseLeftButtonDown"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                            <Setter Property="Background" Value="{StaticResource Selected}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
                                 </Style>
                             </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
                                 <DataTemplate>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="220" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="32"/>
+                                            <ColumnDefinition/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanChange}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Username}" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2" Text="{Binding Email}" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="защищён" Foreground="{StaticResource Brush.Danger}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding IsProtected, Converter={StaticResource BoolToVisibility}}" />
+                                        <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanChange}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Username}"/>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Username}" ToolTip="{Binding Username}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="15"/>
+                                            <TextBlock Text="{Binding Email}" ToolTip="{Binding Email}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="Защищён" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="#85540A" FontSize="13"
+                                                   Visibility="{Binding IsProtected, Converter={StaticResource Visible}}"/>
                                     </Grid>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
-
-                        <!-- Итог и кнопка массовой смены -->
-                        <Grid Grid.Row="3" Margin="0,16,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="{Binding SelectedCountText}" Foreground="{StaticResource Brush.TextSecondary}" FontSize="13" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Content="Сменить пароли выбранным" Command="{Binding RunSelectedCommand}" Style="{StaticResource DangerButton}" />
-                        </Grid>
-
-                        <!-- Результаты массовой смены -->
-                        <Border Grid.Row="4" Margin="0,20,0,0" Background="#10FFFFFF" BorderBrush="#25FFFFFF" BorderThickness="1" CornerRadius="12" Padding="20"
-                                Visibility="{Binding HasRunResults, Converter={StaticResource BoolToVisibility}}">
-                            <StackPanel>
-                                <TextBlock Text="Результаты массовой смены" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,0,0,4" />
-                                <TextBlock Text="{Binding RunSummary}" FontSize="13" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,0,0,16" />
-
-                                <ListView ItemsSource="{Binding RunResults}" MaxHeight="200" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                    <ListView.ItemContainerStyle>
-                                        <Style TargetType="ListViewItem">
-                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            <Setter Property="VerticalContentAlignment" Value="Center" />
-                                            <Setter Property="Padding" Value="0,6" />
-                                            <Setter Property="Background" Value="Transparent" />
-                                        </Style>
-                                    </ListView.ItemContainerStyle>
-                                    <ListView.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="150" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="160" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-
-                                                <TextBlock Grid.Column="0" Text="{Binding Username}" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Email}" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
-
-                                                <TextBlock Grid.Column="2" Text="{Binding NewPassword}" FontFamily="Consolas, Courier New, monospace" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="{Binding Success, Converter={StaticResource BoolToVisibility}}" />
-
-                                                <Button Grid.Column="3" Content="📋" ToolTip="Скопировать пароль" Command="{Binding DataContext.CopyPasswordCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding NewPassword}" Style="{StaticResource PrimaryButton}" Padding="6,2" FontSize="14" Margin="5,0,15,0" VerticalAlignment="Center" Visibility="{Binding Success, Converter={StaticResource BoolToVisibility}}" />
-
-                                                <TextBlock Grid.Column="4" Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{Binding StatusColor}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListView.ItemTemplate>
-                                </ListView>
-                                <TextBlock Margin="0,16,0,0" FontSize="11" Foreground="{StaticResource Brush.TextSecondary}" Text="Пароли сохранены в ZIP-архив в каталоге Archive службы." />
-                            </StackPanel>
-                        </Border>
+                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Text" Value="По вашему запросу ничего не найдено"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasItems, ElementName=UserList}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding TotalCount}" Value="0">
+                                            <Setter Property="Text" Value="Нет пользователей. Проверьте файл emails.csv."/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </Grid>
-                </Border>
-            </TabItem>
-
-            <!-- === СВОЙ ПАРОЛЬ === -->
-            <TabItem Header="Свой пароль" Style="{StaticResource EfsolTabItem}">
-                <Border Style="{StaticResource GlassCard}" Margin="0,12,0,0">
-                    <StackPanel>
-                        <TextBlock Text="Смена своего пароля" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
-                        <TextBlock Margin="0,12,0,24" Foreground="{StaticResource Brush.TextSecondary}" FontSize="13" TextWrapping="Wrap" LineHeight="20">
-                            Служба сгенерирует новый пароль для вашей учётной записи
-                            <Run FontWeight="SemiBold" Foreground="{StaticResource Brush.White}" Text="{Binding CurrentUser, Mode=OneWay}" />.
-                            Вы получите его здесь, а также на email, если включена отправка.
-                        </TextBlock>
-                        <Button Content="Сменить мой пароль" Command="{Binding ChangeOwnCommand}" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" />
-
-                        <Border Margin="0,24,0,0" Background="#10FFFFFF" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="12" Padding="20"
-                                Visibility="{Binding HasOwnResult, Converter={StaticResource BoolToVisibility}}">
-                            <StackPanel>
-                                <TextBlock Text="{Binding OwnResultMessage}" FontSize="14" TextWrapping="Wrap" Foreground="{Binding OwnResultColor}" />
-                                <TextBlock Text="{Binding OwnResultPassword}" FontFamily="Consolas" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" Margin="0,12,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </Border>
-            </TabItem>
-
-            <!-- === О ПРОГРАММЕ === -->
-            <TabItem Header="О программе" Style="{StaticResource EfsolTabItem}">
-                <Border Style="{StaticResource GlassCard}" Margin="0,12,0,0">
-                    <StackPanel>
-                        <TextBlock Text="PaswordCh GUI" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" />
-                        <TextBlock Text="Версия 1.0.0" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,4,0,20" />
-
-                        <TextBlock Text="Графический клиент для управления паролями пользователей." 
-                                   FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,0,0,8" />
-                        <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="22" Foreground="{StaticResource Brush.TextSecondary}" Margin="0,0,0,24">
-                            Приложение является надстройкой над системной службой PaswordChService. 
-                            Оно не содержит в себе логики смены паролей, а лишь отправляет безопасные запросы 
-                            через локальный именованный канал (Named Pipes). Благодаря этому для работы 
-                            интерфейса не требуются права администратора.
-                        </TextBlock>
-
-                        <TextBlock Text="Основные возможности:" 
-                                   FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,0,0,12" />
-
-                        <StackPanel Margin="0,0,0,24">
-                            <TextBlock Text="• Смена собственного пароля в один клик." Foreground="{StaticResource Brush.TextSecondary}" FontSize="13" Margin="0,0,0,6"/>
-                            <TextBlock Text="• Массовая смена паролей для выбранных учётных записей (для менеджеров)." Foreground="{StaticResource Brush.TextSecondary}" FontSize="13" Margin="0,0,0,6"/>
-                            <TextBlock Text="• Просмотр статуса службы и расписания смены." Foreground="{StaticResource Brush.TextSecondary}" FontSize="13" Margin="0,0,0,6"/>
-                            <TextBlock Text="• Логирование всех операций в EventLog и текстовый файл." Foreground="{StaticResource Brush.TextSecondary}" FontSize="13" Margin="0,0,0,6"/>
-                            <TextBlock Text="• Поддержка как локальных учётных записей, так и Active Directory." Foreground="{StaticResource Brush.TextSecondary}" FontSize="13" Margin="0,0,0,6"/>
-                        </StackPanel>
-
-                        <Border BorderBrush="#25FFFFFF" BorderThickness="0,1,0,0" Padding="0,16,0,0">
-                            <TextBlock Text="Внутренний инструмент автоматизации ИТ-процессов." 
-                                       Foreground="{StaticResource Brush.TextSecondary}" FontSize="12" FontStyle="Italic" />
-                        </Border>
-                    </StackPanel>
-                </Border>
-            </TabItem>
-
-        </TabControl>
-
-        <!-- ============================================================
-             ПОДВАЛ / СТАТУС
-             ============================================================ -->
-        <Border Grid.Row="2" Background="#05FFFFFF" BorderBrush="#15FFFFFF" BorderThickness="0,1,0,0" Padding="24,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <Ellipse Grid.Column="0" Width="10" Height="10" VerticalAlignment="Center" Fill="{Binding StatusDotBrush}">
-                    <Ellipse.Effect>
-                        <!-- Обратите внимание на .Color в конце, чтобы избежать ошибки Binding -->
-                        <DropShadowEffect Color="{Binding StatusDotBrush.Color}" BlurRadius="10" ShadowDepth="0" Opacity="0.8"/>
-                    </Ellipse.Effect>
-                </Ellipse>
-
-                <TextBlock Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource Brush.TextPrimary}" Text="{Binding StatusMessage}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource Brush.TextSecondary}" Text="PaswordCh GUI v1.0" />
+                </DockPanel>
+                <DockPanel Grid.Row="1" Visibility="{Binding ShowResults, Converter={StaticResource Visible}}">
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding RunSummary}" Margin="0,0,0,16" FontSize="17" FontWeight="SemiBold"/>
+                    <ListView ScrollViewer.CanContentScroll="False" ItemsSource="{Binding RunResults}" ItemContainerStyle="{StaticResource TableRow}">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Username}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Email}" Style="{StaticResource MutedText}" FontSize="12"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusColor}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding NewPassword}" FontFamily="Consolas" TextWrapping="Wrap" Visibility="{Binding Success, Converter={StaticResource Visible}}"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Content="Копировать" VerticalAlignment="Center" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.CopyPasswordCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding NewPassword}" Visibility="{Binding Success, Converter={StaticResource Visible}}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </DockPanel>
             </Grid>
-        </Border>
-    </Grid>
+        </TabItem>
+        <TabItem Header="Служба" Tag="&#xE787;">
+            <ScrollViewer Foreground="{StaticResource Ink}" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,14" MaxWidth="660">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Обновить" Command="{Binding RefreshCommand}"/>
+                        <TextBlock Text="PaswordChService" Style="{StaticResource Heading}"/>
+                    </DockPanel>
+                    <Border Style="{StaticResource Rule}">
+                        <DockPanel>
+                            <TextBlock Text="Состояние" Width="174" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding PingStatus}" TextWrapping="Wrap" FontSize="18" FontWeight="SemiBold"/>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Rule}">
+                        <DockPanel>
+                            <TextBlock Text="Следующая смена" Width="174" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding NextRunText}" TextWrapping="Wrap" FontSize="18" FontWeight="SemiBold"/>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Rule}">
+                        <DockPanel>
+                            <TextBlock Text="Интервал, дней" Width="174" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding IntervalDaysText}" TextWrapping="Wrap" FontSize="18" FontWeight="SemiBold"/>
+                        </DockPanel>
+                    </Border>
+                    <Button Margin="174,24,0,0" Style="{StaticResource Primary}" Command="{Binding PingCommand}" HorizontalAlignment="Left" Content="Проверить связь"/>
+                    <TextBlock Margin="174,16,0,0" Style="{StaticResource MutedText}" Text="«Обновить» загружает настройки заново и снимает все отметки в списке пользователей."/>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem Header="О программе" Tag="&#xE946;">
+            <ScrollViewer Foreground="{StaticResource Ink}" VerticalScrollBarVisibility="Auto">
+                <StackPanel MaxWidth="660" Margin="0,14">
+                    <TextBlock Text="О программе" Style="{StaticResource Heading}" Margin="0,0,0,24"/>
+                    <Border Style="{StaticResource Rule}" BorderThickness="0,1,0,0">
+                        <StackPanel>
+                            <TextBlock Text="PaswordCh GUI" Style="{StaticResource Value}"/>
+                            <TextBlock Text="Версия 1.0.0" Foreground="{StaticResource Accent}" Margin="0,4,0,18"/>
+                            <TextBlock Style="{StaticResource MutedText}" Text="Клиент службы PaswordChService для управления паролями локальных и доменных учётных записей Windows."/>
+                            <TextBlock Text="Расписание" Style="{StaticResource Value}" Margin="0,22,0,6"/>
+                            <TextBlock Style="{StaticResource MutedText}" Text="В разделе «Служба» можно проверить связь со службой. Дата следующей смены рассчитывается по времени последнего запуска и интервалу из my.ini."/>
+                            <TextBlock Text="Доступ" Style="{StaticResource Value}" Margin="0,22,0,6"/>
+                            <TextBlock Style="{StaticResource MutedText}" Text="В разделе «Свой пароль» можно запросить новый пароль. Менеджерам доступен раздел «Пользователи» для работы со списком из emails.csv. Защищённые записи выбрать нельзя."/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+    </TabControl>
 </Window>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -26,9 +26,9 @@ namespace PaswordChGui.ViewModels
             PingCommand = new AsyncRelayCommand(DoPingAsync, () => !IsBusy);
             ChangeOwnCommand = new AsyncRelayCommand(DoChangeOwnAsync, () => !IsBusy);
             RefreshCommand = new AsyncRelayCommand(DoRefreshAsync, () => !IsBusy);
-            RunSelectedCommand = new AsyncRelayCommand(DoRunSelectedAsync, () => !IsBusy);
-            SelectAllCommand = new RelayCommand(_ => SelectAll(true));
-            DeselectAllCommand = new RelayCommand(_ => SelectAll(false));
+            RunSelectedCommand = new AsyncRelayCommand(DoRunSelectedAsync, () => IsManager && !IsBusy && SelectedCount > 0);
+            SelectAllCommand = new RelayCommand(_ => SelectAll(true), _ => !IsBusy);
+            DeselectAllCommand = new RelayCommand(_ => SelectAll(false), _ => !IsBusy && SelectedCount > 0);
             SortCommand = new RelayCommand(param => SortUsers(param as string));
             CopyPasswordCommand = new RelayCommand(obj => CopyPasswordToClipboard(obj as string));
 
@@ -48,6 +48,13 @@ namespace PaswordChGui.ViewModels
         }
 
         // ==================== Свойства ====================
+
+        private bool _initialLoad = true;
+        private int _page;
+        public int Page { get => _page; set => SetProperty(ref _page, value); }
+
+        private bool _showResults;
+        public bool ShowResults { get => _showResults; set => SetProperty(ref _showResults, value); }
 
         private string _currentUser;
         public string CurrentUser { get => _currentUser; set => SetProperty(ref _currentUser, value); }
@@ -117,9 +124,24 @@ namespace PaswordChGui.ViewModels
             }
         }
 
-        public int SelectedCount => Users.Count(u => u.IsSelected && u.CanChange);
+        public IEnumerable<UserItem> SelectedUsers => Users.Where(u => u.IsSelected && u.CanChange);
+        public int SelectedCount => SelectedUsers.Count();
         public int TotalCount => Users.Count;
-        public string SelectedCountText => $"Выбрано: {SelectedCount} из {TotalCount}";
+        public string SelectedCountText
+        {
+            get
+            {
+                var count = SelectedCount;
+                var hidden = count == 0 || string.IsNullOrWhiteSpace(SearchText)
+                    ? 0 : count - UsersView.Cast<UserItem>().Count(u => u.IsSelected && u.CanChange);
+                return $"Выбрано {count} из {TotalCount}" + (hidden > 0 ? $"  ·  Скрыто поиском: {hidden}" : "");
+            }
+        }
+
+        private string _loginHeader = "Логин ↑";
+        public string LoginHeader { get => _loginHeader; set => SetProperty(ref _loginHeader, value); }
+        private string _emailHeader = "Почта";
+        public string EmailHeader { get => _emailHeader; set => SetProperty(ref _emailHeader, value); }
 
         // --- Результаты массовой смены ---
 
@@ -170,18 +192,35 @@ namespace PaswordChGui.ViewModels
                     : ListSortDirection.Ascending;
             }
 
+            var arrow = direction == ListSortDirection.Ascending ? " ↑" : " ↓";
+            LoginHeader = "Логин" + (propertyName == "Username" ? arrow : "");
+            EmailHeader = "Почта" + (propertyName == "Email" ? arrow : "");
             UsersView.SortDescriptions.Clear();
             UsersView.SortDescriptions.Add(new SortDescription(propertyName, direction));
         }
 
+        private bool _updatingSelection;
+
         private void SelectAll(bool value)
         {
-            // Выбираем только тех, кто виден в данный момент (после фильтрации поиска)
-            foreach (var u in UsersView.Cast<UserItem>())
+            // Добавляем только видимые записи, снимаем выбор во всём списке.
+            var scope = value ? UsersView.Cast<UserItem>() : Users;
+            _updatingSelection = true;
+            try
             {
-                if (u.CanChange)
-                    u.IsSelected = value;
+                foreach (var user in scope)
+                    if (user.CanChange) user.IsSelected = value;
             }
+            finally
+            {
+                _updatingSelection = false;
+            }
+            NotifySelectionChanged();
+        }
+
+        private void NotifySelectionChanged()
+        {
+            OnPropertyChanged(nameof(SelectedUsers));
             OnPropertyChanged(nameof(SelectedCount));
             OnPropertyChanged(nameof(SelectedCountText));
             CommandManager.InvalidateRequerySuggested();
@@ -189,11 +228,9 @@ namespace PaswordChGui.ViewModels
 
         private void OnUserPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(UserItem.IsSelected))
+            if (!_updatingSelection && e.PropertyName == nameof(UserItem.IsSelected))
             {
-                OnPropertyChanged(nameof(SelectedCount));
-                OnPropertyChanged(nameof(SelectedCountText));
-                CommandManager.InvalidateRequerySuggested();
+                NotifySelectionChanged();
             }
         }
 
@@ -224,6 +261,14 @@ namespace PaswordChGui.ViewModels
 
                 RoleText = data.RoleText;
                 IsManager = data.IsManager;
+                if (_initialLoad || (!IsManager && Page == 1))
+                    Page = IsManager ? 1 : 0;
+                _initialLoad = false;
+                if (!IsManager)
+                {
+                    ShowResults = HasRunResults = false;
+                    RunResults.Clear();
+                }
                 IntervalDaysText = data.IntervalDaysText;
                 NextRunText = data.NextRunText;
 
@@ -240,8 +285,7 @@ namespace PaswordChGui.ViewModels
                 UsersView.Refresh();
 
                 OnPropertyChanged(nameof(TotalCount));
-                OnPropertyChanged(nameof(SelectedCount));
-                OnPropertyChanged(nameof(SelectedCountText));
+                NotifySelectionChanged();
 
                 await DoPingAsync().ConfigureAwait(true);
             }
@@ -253,7 +297,12 @@ namespace PaswordChGui.ViewModels
 
         private async Task DoPingAsync()
         {
-            if (!IsBusy) SetStatusWarn("Проверка связи...");
+            var standalone = !IsBusy;
+            if (standalone)
+            {
+                IsBusy = true;
+                SetStatusWarn("Проверка связи...");
+            }
             try
             {
                 var res = await _pipe.PingAsync().ConfigureAwait(true);
@@ -261,7 +310,7 @@ namespace PaswordChGui.ViewModels
                 if (res.Ok)
                 {
                     PingStatus = "Служба отвечает";
-                    SetStatusOk("Служба отвечает, всё в порядке");
+                    SetStatusOk("Служба отвечает");
                 }
                 else
                 {
@@ -279,6 +328,10 @@ namespace PaswordChGui.ViewModels
                 PingStatus = "Ошибка";
                 SetStatusError("Ошибка: " + ex.Message);
             }
+            finally
+            {
+                if (standalone) IsBusy = false;
+            }
         }
 
         private async Task DoChangeOwnAsync()
@@ -292,14 +345,14 @@ namespace PaswordChGui.ViewModels
 
                 if (res.Success)
                 {
-                    OwnResultColor = new SolidColorBrush(Color.FromRgb(5, 150, 105));
+                    OwnResultColor = new SolidColorBrush(Color.FromRgb(0, 111, 81));
                     OwnResultMessage = "Пароль успешно изменён:";
                     OwnResultPassword = res.NewPassword;
                     SetStatusOk("Ваш пароль успешно изменён");
                 }
                 else
                 {
-                    OwnResultColor = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+                    OwnResultColor = new SolidColorBrush(Color.FromRgb(174, 41, 50));
                     OwnResultMessage = "Ошибка: " + res.Error;
                     OwnResultPassword = "";
                     SetStatusError("Ошибка: " + res.Error);
@@ -307,7 +360,7 @@ namespace PaswordChGui.ViewModels
             }
             catch (Exception ex)
             {
-                OwnResultColor = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+                OwnResultColor = new SolidColorBrush(Color.FromRgb(174, 41, 50));
                 OwnResultMessage = "Ошибка: " + ex.Message;
                 OwnResultPassword = "";
                 SetStatusError("Ошибка: " + ex.Message);
@@ -321,7 +374,7 @@ namespace PaswordChGui.ViewModels
 
         private async Task DoRunSelectedAsync()
         {
-            var selected = Users.Where(u => u.IsSelected && u.CanChange).ToList();
+            var selected = SelectedUsers.ToList();
 
             if (selected.Count == 0)
             {
@@ -392,7 +445,7 @@ namespace PaswordChGui.ViewModels
                 int err = run.Results.Count - ok;
 
                 RunSummary = string.Format("Успешно: {0}   Ошибок: {1}", ok, err);
-                HasRunResults = true;
+                ShowResults = HasRunResults = true;
 
                 if (err == 0 && ok > 0)
                     SetStatusOk("Смена завершена. Успешно: " + ok);
@@ -423,19 +476,19 @@ namespace PaswordChGui.ViewModels
         private void SetStatusOk(string message)
         {
             StatusMessage = message;
-            StatusDotBrush = new SolidColorBrush(Color.FromRgb(5, 150, 105));
+            StatusDotBrush = new SolidColorBrush(Color.FromRgb(0, 111, 81));
         }
 
         private void SetStatusWarn(string message)
         {
             StatusMessage = message;
-            StatusDotBrush = new SolidColorBrush(Color.FromRgb(255, 196, 0));
+            StatusDotBrush = new SolidColorBrush(Color.FromRgb(163, 91, 0));
         }
 
         private void SetStatusError(string message)
         {
             StatusMessage = message;
-            StatusDotBrush = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+            StatusDotBrush = new SolidColorBrush(Color.FromRgb(174, 41, 50));
         }
 
         // ==================== Фоновое чтение с диска ====================

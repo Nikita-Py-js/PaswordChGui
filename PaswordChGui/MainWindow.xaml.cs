@@ -15,6 +15,15 @@ namespace PaswordChGui
             DataContext = new MainViewModel();
         }
 
+        private void UserRow_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Space || !(sender is ListViewItem row) || !row.IsKeyboardFocused)
+                return;
+            e.Handled = true;
+            if (!e.IsRepeat && row.DataContext is UserItem user && user.CanChange)
+                user.IsSelected = !user.IsSelected;
+        }
+
         private void ListViewItem_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             var item = sender as ListViewItem;
