@@ -1,0 +1,26 @@
+﻿name: Publish signed PaswordChGui v1.1.0
+on:
+  push:
+    branches: [codex/publish-v1.1.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check <<'EOF'
+          d80b0c09506e65215b2be9774065b82fc42d00488708094f0726dc29b7505a7a  PaswordChGui-Server.zip
+          ed17ad87f702d9561b5878b6819b59727cffc8e54e63d50e8b0b1ea09bb77ec3  PaswordChGui.exe
+          fd067ccd827f030307e5c310c69e1f72c4aa5501181f8b6bea58f5ba3d63c978  PaswordChGui.update
+          EOF
+          gh release create v1.1.0 --verify-tag --latest --title "PaswordChGui 1.1.0" \
+            --notes "Светлый интерфейс и автоматическое обновление общей копии GUI на сервере. Для ручной установки используйте PaswordChGui.exe. Для настройки обновлений один раз установите комплект PaswordChGui-Server.zip. PaswordChGui.update — подписанный пакет для Планировщика Windows. [Инструкция](https://github.com/Nikita-Py-js/PaswordChGui/blob/v1.1.0/updater/README.md)." \
+            PaswordChGui.update PaswordChGui.exe PaswordChGui-Server.zip
