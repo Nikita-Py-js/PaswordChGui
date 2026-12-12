@@ -302,7 +302,7 @@
                     <Border Style="{StaticResource Rule}" BorderThickness="0,1,0,0">
                         <StackPanel>
                             <TextBlock Text="PaswordCh GUI" Style="{StaticResource Value}"/>
-                            <TextBlock Text="Версия 1.0.0" Foreground="{StaticResource Accent}" Margin="0,4,0,18"/>
+                            <TextBlock x:Name="VersionLabel" Foreground="{StaticResource Accent}" Margin="0,4,0,18"/>
                             <TextBlock Style="{StaticResource MutedText}" Text="Клиент службы PaswordChService для управления паролями локальных и доменных учётных записей Windows."/>
                             <TextBlock Text="Расписание" Style="{StaticResource Value}" Margin="0,22,0,6"/>
                             <TextBlock Style="{StaticResource MutedText}" Text="В разделе «Служба» можно проверить связь со службой. Дата следующей смены рассчитывается по времени последнего запуска и интервалу из my.ini."/>

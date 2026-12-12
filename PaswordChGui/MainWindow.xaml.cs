@@ -12,6 +12,7 @@ namespace PaswordChGui
         public MainWindow()
         {
             InitializeComponent();
+            VersionLabel.Text = "Версия " + typeof(MainWindow).Assembly.GetName().Version.ToString(3);
             DataContext = new MainViewModel();
         }
 
