@@ -12,6 +12,11 @@ if (![Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSystem) {
 }
 $target = Join-Path $env:ProgramFiles 'PaswordCh\PaswordChGui.exe'
 if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Не найден $target" }
+$serviceExe = Join-Path $env:ProgramFiles 'PaswordCh\PaswordChService.exe'
+if (!(Test-Path -LiteralPath $serviceExe -PathType Leaf)) { throw "Не найден $serviceExe" }
+$previousTask = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+if ($previousTask.State -eq 'Running') { throw 'Дождитесь завершения текущей проверки.' }
+# Сохраняем имя задания и каталог v1.1, чтобы не оставить два параллельных обновлятора.
 $root = Join-Path $env:ProgramFiles 'PaswordChGuiUpdater'
 $script = Join-Path $root 'Update-Gui.ps1'
 $publisher = Join-Path $root 'publisher.pub'
@@ -32,7 +37,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Update-Gui.ps1') -Destination $
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $action = New-ScheduledTaskAction -Execute $ps -WorkingDirectory $root -Argument ('-NoProfile -NonInteractive -File "' + $script + '"')
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Hours 1)
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Get-ScheduledTaskInfo -TaskName $taskName | Select-Object TaskName, NextRunTime

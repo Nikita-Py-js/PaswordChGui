@@ -1,55 +1,105 @@
 ﻿#requires -Version 5.1
 param(
     [Parameter(Mandatory)][string]$PreviousExe,
+    [Parameter(Mandatory)][string]$PreviousService,
     [Parameter(Mandatory)][string]$ReleaseDirectory
 )
 $ErrorActionPreference = 'Stop'
 $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
-$oldHash = (Get-FileHash -LiteralPath $PreviousExe).Hash
-$newHash = (Get-FileHash -LiteralPath (Join-Path $release 'PaswordChGui.exe')).Hash
-$sandbox = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
-New-Item -ItemType Directory -Path $sandbox | Out-Null
+$root = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$dir = Join-Path $root 'PaswordCh'
+New-Item -ItemType Directory -Path $dir | Out-Null
+$gui = Join-Path $dir 'PaswordChGui.exe'
+$svc = Join-Path $dir 'PaswordChService.exe'
+$gate = Join-Path $dir 'PaswordChService.lock'
+$journal = Join-Path $root 'pending.json'
+function Assert-Test($Condition, $Label) {
+    if (!$Condition) { throw "FAIL: $Label" }
+    Write-Output "OK: $Label"
+}
 try {
-    $target = Join-Path $sandbox 'PaswordChGui.exe'
-    $backup = Join-Path $sandbox 'PaswordChGui.previous'
-    Copy-Item -LiteralPath $PreviousExe -Destination $target
+    Copy-Item -LiteralPath $PreviousExe -Destination $gui
+    Copy-Item -LiteralPath $PreviousService -Destination $svc
+    [IO.File]::WriteAllText($gate, '')
+    [IO.File]::WriteAllText((Join-Path $dir 'my.ini'), 'fixture')
     foreach ($file in 'publisher.pub','Update-Gui.ps1') {
-        Copy-Item -LiteralPath (Join-Path $release "Server\$file") -Destination $sandbox
+        Copy-Item -LiteralPath (Join-Path $release "Server\$file") -Destination $root
     }
-    . (Join-Path $sandbox 'Update-Gui.ps1')
-    $script:payload = [IO.File]::ReadAllBytes((Join-Path $release 'PaswordChGui.update'))
-    function Receive-GuiPackage { return ,$script:payload }
-    $script:checks = 0
-    function Test-GuiRunning { $script:checks++; return $script:checks -eq 1 }
-    Invoke-GuiUpdate $target
-    if ((Get-FileHash $target).Hash -ne $oldHash) { throw 'Замена при запущенном GUI' }
+    . (Join-Path $root 'Update-Gui.ps1')
+    $oldGui = Get-FileDigest $gui
+    $oldService = Get-FileDigest $svc
+    $newGui = Get-FileDigest (Join-Path $release 'PaswordChGui.exe')
+    $newService = Get-FileDigest (Join-Path $release 'PaswordChService.exe')
+    $script:payload = [IO.File]::ReadAllBytes((Join-Path $release 'PaswordCh.update'))
+    $script:open = $true
+    $script:state = 'Running'
+    $script:stops = 0
+    $script:starts = 0
+    $script:failStart = $false
+    function Receive-Bundle { return ,$script:payload }
+    function Test-GuiRunning { return $script:open }
+    function Get-ServiceState { return $script:state }
+    function Stop-ManagedService { $script:stops++; $script:state = 'Stopped' }
+    function Start-ManagedService {
+        $script:starts++
+        if ($script:failStart) { $script:failStart = $false; throw 'test start failed' }
+        $script:state = 'Running'
+    }
+    Assert-Test ((Invoke-PaswordChUpdate $dir) -like 'Отложено*') 'GUI in use'
+    $script:open = $false
+    $script:payload[-1] = $script:payload[-1] -bxor 1
+    try { Invoke-PaswordChUpdate $dir; throw 'Accepted invalid signature' }
+    catch { Assert-Test ($_.Exception.Message -like 'Недействительная подпись*') 'service payload tampering' }
+    $script:payload[-1] = $script:payload[-1] -bxor 1
+    Invoke-PaswordChUpdate $dir -DryRun
+    Assert-Test ((Get-FileDigest $gui) -eq $oldGui -and (Get-FileDigest $svc) -eq $oldService) 'dry run'
+    Assert-Test ((Invoke-PaswordChUpdate $dir) -like '*ручной остановке*') 'legacy service running'
 
-    $script:payload[400] = $script:payload[400] -bxor 1
+    # Имитируем следующую пару версий службы, не запуская EXE или SCM.
+    $script:readVersion = ${function:Get-ComponentVersion}
+    function Get-ComponentVersion($Path, $Name) {
+        $actual = & $script:readVersion $Path $Name
+        if ($Name -eq 'PaswordChService') {
+            if ((Get-FileDigest $Path) -eq $oldService) { return [version]'1.2.0.0' }
+            return [version]'1.3.0.0'
+        }
+        return $actual
+    }
+    $busy = [IO.File]::Open($gate, 'Open', 'ReadWrite', 'ReadWrite')
     try {
-        Invoke-GuiUpdate $target
-        throw 'Повреждённый пакет принят'
-    } catch {
-        if ($_.Exception.Message -notlike '*Недействительная подпись*') { throw }
-        Write-Output 'Повреждённый пакет отклонён.'
-    }
-    $script:payload[400] = $script:payload[400] -bxor 1
-    Invoke-GuiUpdate $target -DryRun
-    if ((Get-FileHash $target).Hash -ne $oldHash) { throw 'Проверка заменила EXE' }
+        Assert-Test ((Invoke-PaswordChUpdate $dir) -like '*занята*' -and !$script:stops) 'busy service'
+    } finally { $busy.Dispose() }
 
-    function Test-GuiRunning { $script:checks++; return $script:checks -eq 2 }
-    $script:checks = 0
-    Invoke-GuiUpdate $target
-    if ((Get-FileHash $target).Hash -ne $oldHash) { throw 'GUI открылся во время загрузки' }
-    Invoke-GuiUpdate $target
-    Invoke-GuiUpdate $target
-    if ((Get-FileHash $target).Hash -ne $newHash -or (Get-FileHash $backup).Hash -ne $oldHash) {
-        throw 'Не совпадают контрольные суммы EXE и резервной копии'
-    }
-    Write-Output 'Обновление, резервная копия и повторный запуск проверены.'
+    $inUse = [IO.File]::OpenRead($svc)
+    try {
+        try { Invoke-PaswordChUpdate $dir; throw 'Expected replacement failure' }
+        catch { Assert-Test ($_.Exception.Message -like 'Выполнен откат*') 'locked second file' }
+    } finally { $inUse.Dispose() }
+    Assert-Test ((Get-FileDigest $gui) -eq $oldGui -and $script:state -eq 'Running') 'partial rollback'
+    $script:failStart = $true
+    try { Invoke-PaswordChUpdate $dir; throw 'Expected startup failure' }
+    catch { Assert-Test ($_.Exception.Message -like '*откат*test start failed*') 'startup failure' }
+    Assert-Test ((Get-FileDigest $svc) -eq $oldService -and (Get-FileDigest $gui) -eq $oldGui -and $script:state -eq 'Running') 'both restored'
+    Invoke-PaswordChUpdate $dir
+    Assert-Test ((Get-FileDigest $svc) -eq $newService -and (Get-FileDigest $gui) -eq $newGui -and $script:state -eq 'Running') 'updated pair'
+    Assert-Test ((Invoke-PaswordChUpdate $dir) -like '*актуальны*') 'idempotent'
+    $script:state = 'Stopped'
+    [IO.File]::WriteAllText($journal, (@{Service=$true; Restart=$true; PaswordChGui=$oldGui; PaswordChService=$oldService} | ConvertTo-Json))
+    Invoke-PaswordChUpdate $dir
+    Assert-Test ((Get-FileDigest $gui) -eq $oldGui -and (Get-FileDigest $svc) -eq $oldService -and $script:state -eq 'Running') 'interrupted update'
+    $script:state = 'Stopped'
+    $count = $script:starts
+    Invoke-PaswordChUpdate $dir
+    Assert-Test ($script:starts -eq $count -and $script:state -eq 'Stopped') 'preserve manual stop'
+    $script:state = 'Running'
+    Copy-Item -LiteralPath $PreviousExe -Destination $gui -Force
+    Invoke-PaswordChUpdate $dir
+    Assert-Test ($script:starts -eq $count -and (Get-FileDigest $gui) -eq $newGui) 'GUI only'
+    Assert-Test ([IO.File]::ReadAllText((Join-Path $dir 'my.ini')) -eq 'fixture') 'configuration preserved'
 }
 finally {
-    foreach ($name in 'PaswordChGui.exe','PaswordChGui.previous','publisher.pub','Update-Gui.ps1') {
-        [IO.File]::Delete((Join-Path $sandbox $name))
+    foreach ($folder in $dir,$root) {
+        foreach ($file in [IO.Directory]::GetFiles($folder)) { [IO.File]::Delete($file) }
+        [IO.Directory]::Delete($folder)
     }
-    [IO.Directory]::Delete($sandbox)
 }
