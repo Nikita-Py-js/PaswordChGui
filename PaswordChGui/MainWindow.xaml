@@ -280,7 +280,7 @@
                     </Border>
                     <Border Style="{StaticResource Rule}">
                         <DockPanel>
-                            <TextBlock Text="Следующая смена" Width="174" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                            <TextBlock Text="Массовая смена" Width="174" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding NextRunText}" TextWrapping="Wrap" FontSize="18" FontWeight="SemiBold"/>
                         </DockPanel>
                     </Border>
@@ -288,6 +288,12 @@
                         <DockPanel>
                             <TextBlock Text="Интервал, дней" Width="174" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding IntervalDaysText}" TextWrapping="Wrap" FontSize="18" FontWeight="SemiBold"/>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Rule}">
+                        <DockPanel>
+                            <TextBlock Text="Смена по сроку" Width="174" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding ExpiryText}" TextWrapping="Wrap" FontSize="18" FontWeight="SemiBold"/>
                         </DockPanel>
                     </Border>
                     <Button Margin="174,24,0,0" Style="{StaticResource Primary}" Command="{Binding PingCommand}" HorizontalAlignment="Left" Content="Проверить связь"/>
@@ -305,7 +311,7 @@
                             <TextBlock x:Name="VersionLabel" Foreground="{StaticResource Accent}" Margin="0,4,0,18"/>
                             <TextBlock Style="{StaticResource MutedText}" Text="Клиент службы PaswordChService для управления паролями локальных и доменных учётных записей Windows."/>
                             <TextBlock Text="Расписание" Style="{StaticResource Value}" Margin="0,22,0,6"/>
-                            <TextBlock Style="{StaticResource MutedText}" Text="В разделе «Служба» можно проверить связь со службой. Дата следующей смены рассчитывается по времени последнего запуска и интервалу из my.ini."/>
+                            <TextBlock Style="{StaticResource MutedText}" Text="В разделе «Служба» показаны настройки из my.ini. Массовая смена и смена перед истечением срока включаются отдельно. После изменения настроек перезапустите службу."/>
                             <TextBlock Text="Доступ" Style="{StaticResource Value}" Margin="0,22,0,6"/>
                             <TextBlock Style="{StaticResource MutedText}" Text="В разделе «Свой пароль» можно запросить новый пароль. Менеджерам доступен раздел «Пользователи» для работы со списком из emails.csv. Защищённые записи выбрать нельзя."/>
                         </StackPanel>

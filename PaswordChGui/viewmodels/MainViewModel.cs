@@ -69,6 +69,8 @@ namespace PaswordChGui.ViewModels
         public string PingStatus { get => _pingStatus; set => SetProperty(ref _pingStatus, value); }
 
         private string _nextRunText = "—";
+        private string _expiryText = "—";
+        public string ExpiryText { get => _expiryText; set => SetProperty(ref _expiryText, value); }
         public string NextRunText { get => _nextRunText; set => SetProperty(ref _nextRunText, value); }
 
         private string _intervalDaysText = "—";
@@ -271,6 +273,7 @@ namespace PaswordChGui.ViewModels
                 }
                 IntervalDaysText = data.IntervalDaysText;
                 NextRunText = data.NextRunText;
+                ExpiryText = data.ExpiryText;
 
                 Users.Clear();
                 if (data.Users != null)
@@ -499,6 +502,7 @@ namespace PaswordChGui.ViewModels
             public bool IsManager;
             public string IntervalDaysText = "—";
             public string NextRunText = "—";
+            public string ExpiryText = "—";
             public List<UserItem> Users;
         }
 
@@ -526,6 +530,7 @@ namespace PaswordChGui.ViewModels
                 var info = ReadNextRunInfo(ini);
                 snap.IntervalDaysText = info.Item1;
                 snap.NextRunText = info.Item2;
+                snap.ExpiryText = info.Item3;
 
                 if (isManager)
                     snap.Users = ReadUsersFromDisk(ini);
@@ -610,11 +615,13 @@ namespace PaswordChGui.ViewModels
             return result;
         }
 
-        private static Tuple<string, string> ReadNextRunInfo(string ini)
+        private static Tuple<string, string, string> ReadNextRunInfo(string ini)
         {
             try
             {
                 int intervalDays = 30;
+                int checkMinutes = 15;
+                bool scheduled = true, expiry = false;
                 string section = "";
                 foreach (var raw in File.ReadAllLines(ini))
                 {
@@ -632,25 +639,34 @@ namespace PaswordChGui.ViewModels
                     if (eq <= 0) continue;
 
                     var key = line.Substring(0, eq).Trim();
+                    var value = System.Text.RegularExpressions.Regex.Split(line.Substring(eq + 1).Trim(), @"\s+[;#]")[0].Trim();
+                    if (key.Equals("EnableScheduledChange", StringComparison.OrdinalIgnoreCase))
+                        scheduled = value.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    if (key.Equals("AutoChangeBeforeExpiry", StringComparison.OrdinalIgnoreCase))
+                        expiry = value.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    if (key.Equals("CheckIntervalMinutes", StringComparison.OrdinalIgnoreCase) &&
+                        int.TryParse(value, out var minutes) && minutes > 0)
+                        checkMinutes = minutes;
                     if (string.Equals(key, "IntervalDays", StringComparison.OrdinalIgnoreCase))
                     {
                         int v;
-                        if (int.TryParse(line.Substring(eq + 1).Trim(), out v) && v > 0)
+                        if (int.TryParse(value, out v) && v > 0)
                             intervalDays = v;
-                        break;
                     }
                 }
 
+                var expiryText = expiry ? $"Менее 48 ч до истечения, проверка каждые {checkMinutes} мин" : "Отключена";
+                if (!scheduled) return Tuple.Create("—", "Отключена", expiryText);
                 var intervalText = intervalDays.ToString();
 
                 var lastRunPath = FindLastRunFile();
                 if (lastRunPath == null || !File.Exists(lastRunPath))
-                    return Tuple.Create(intervalText, "—");
+                    return Tuple.Create(intervalText, "При первой проверке", expiryText);
 
                 var text = File.ReadAllText(lastRunPath).Trim();
                 DateTime lastRun;
                 if (!DateTime.TryParse(text, out lastRun))
-                    return Tuple.Create(intervalText, "—");
+                    return Tuple.Create(intervalText, "При первой проверке", expiryText);
 
                 var next = lastRun.AddDays(intervalDays);
                 var left = next - DateTime.Now;
@@ -662,11 +678,11 @@ namespace PaswordChGui.ViewModels
                         left.Days,
                         left.Hours);
 
-                return Tuple.Create(intervalText, nextText);
+                return Tuple.Create(intervalText, nextText, expiryText);
             }
             catch
             {
-                return Tuple.Create("—", "—");
+                return Tuple.Create("—", "—", "—");
             }
         }
 
